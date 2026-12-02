@@ -15,18 +15,43 @@ for (const k of REQUIRED) {
   }
 }
 
-const seedAdminEmail = normalizeCompanyEmail(process.env.SEED_ADMIN_EMAIL);
-if (!seedAdminEmail) {
-  console.error('[seed] SEED_ADMIN_EMAIL must end in @angelcommoditiesltd.org');
-  process.exit(1);
-}
-
 const DEPARTMENTS = {
   Operations: ['Field Officer', 'Supervisor', 'Operations Manager'],
   Finance: ['Accountant', 'Finance Officer'],
   HR: ['Recruiter', 'HR Officer'],
   Sales: ['Sales Rep', 'Sales Manager'],
 };
+
+// Primary admin is required; secondary admin is optional (skipped if env vars absent).
+const ADMINS = [
+  {
+    label:    'admin',
+    code:     process.env.SEED_ADMIN_CODE,
+    name:     process.env.SEED_ADMIN_NAME,
+    email:    process.env.SEED_ADMIN_EMAIL,
+    password: process.env.SEED_ADMIN_PASSWORD,
+    gender:   process.env.SEED_ADMIN_GENDER || null,
+    dept:     process.env.SEED_ADMIN_DEPARTMENT,
+    role:     process.env.SEED_ADMIN_ROLE,
+  },
+  {
+    label:    'admin2',
+    code:     process.env.SEED_ADMIN2_CODE,
+    name:     process.env.SEED_ADMIN2_NAME,
+    email:    process.env.SEED_ADMIN2_EMAIL,
+    password: process.env.SEED_ADMIN2_PASSWORD,
+    gender:   process.env.SEED_ADMIN2_GENDER || null,
+    dept:     process.env.SEED_ADMIN2_DEPARTMENT,
+    role:     process.env.SEED_ADMIN2_ROLE,
+  },
+];
+
+// Validate the primary admin email up front (fail fast).
+const primaryEmail = normalizeCompanyEmail(process.env.SEED_ADMIN_EMAIL);
+if (!primaryEmail) {
+  console.error('[seed] SEED_ADMIN_EMAIL must end in @angelcommoditiesltd.org');
+  process.exit(1);
+}
 
 async function main() {
   const started = Date.now();
@@ -78,61 +103,81 @@ async function main() {
     }
     console.log('[seed] departments + roles ensured');
 
-    // --- Admin user ---
-    const [existing] = await db.query(
-      'SELECT id, is_approved FROM employees WHERE email = ?',
-      [seedAdminEmail]
-    );
+    // --- Admin users ---
+    const createdEmails = [];
 
-    let created = false;
-    if (existing.length === 0) {
-      const [deptRow] = await db.query(
-        'SELECT id FROM departments WHERE name = ?',
-        [process.env.SEED_ADMIN_DEPARTMENT]
-      );
-      const deptId = deptRow[0]?.id || null;
-
-      let roleId = null;
-      if (deptId) {
-        const [roleRow] = await db.query(
-          'SELECT id FROM roles WHERE department_id = ? AND name = ?',
-          [deptId, process.env.SEED_ADMIN_ROLE]
-        );
-        roleId = roleRow[0]?.id || null;
+    for (const admin of ADMINS) {
+      // Skip optional admins whose required fields are missing.
+      if (!admin.code || !admin.email || !admin.password) {
+        if (admin.label !== 'admin') {
+          console.log(`[seed] ${admin.label} not configured — skipping`);
+          continue;
+        }
+        // Primary admin missing would have been caught by REQUIRED loop, but belt-and-braces:
+        throw new Error(`[seed] ${admin.label} missing required fields`);
       }
 
-      const hash = await bcrypt.hash(process.env.SEED_ADMIN_PASSWORD, 10);
-      await db.query(
-        `INSERT INTO employees
-          (employee_code, full_name, email, password_hash, gender, department_id, role_id, system_role, is_approved, approval_status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'admin', TRUE, 'approved')`,
-        [
-          process.env.SEED_ADMIN_CODE,
-          process.env.SEED_ADMIN_NAME,
-          seedAdminEmail,
-          hash,
-          process.env.SEED_ADMIN_GENDER || null,
-          deptId,
-          roleId,
-        ]
+      const email = normalizeCompanyEmail(admin.email);
+      if (!email) {
+        throw new Error(`[seed] ${admin.label} email must end in @angelcommoditiesltd.org: ${admin.email}`);
+      }
+
+      const [existing] = await db.query(
+        'SELECT id, is_approved FROM employees WHERE email = ?',
+        [email]
       );
-      created = true;
-    } else if (!existing[0].is_approved) {
-      await db.query(
-        "UPDATE employees SET is_approved = TRUE, approval_status = 'approved' WHERE id = ?",
-        [existing[0].id]
-      );
-      console.log('[seed] existing admin force-approved');
+
+      if (existing.length === 0) {
+        let deptId = null;
+        if (admin.dept) {
+          const [deptRow] = await db.query(
+            'SELECT id FROM departments WHERE name = ?',
+            [admin.dept]
+          );
+          deptId = deptRow[0]?.id || null;
+        }
+
+        let roleId = null;
+        if (deptId && admin.role) {
+          const [roleRow] = await db.query(
+            'SELECT id FROM roles WHERE department_id = ? AND name = ?',
+            [deptId, admin.role]
+          );
+          roleId = roleRow[0]?.id || null;
+        }
+
+        const hash = await bcrypt.hash(admin.password, 10);
+        await db.query(
+          `INSERT INTO employees
+            (employee_code, full_name, email, password_hash, gender, department_id, role_id, system_role, is_approved, approval_status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'admin', TRUE, 'approved')`,
+          [admin.code, admin.name, email, hash, admin.gender, deptId, roleId]
+        );
+        console.log(`[seed] ${admin.label} created: ${email}`);
+        createdEmails.push(email);
+      } else if (!existing[0].is_approved) {
+        await db.query(
+          "UPDATE employees SET is_approved = TRUE, approval_status = 'approved' WHERE id = ?",
+          [existing[0].id]
+        );
+        console.log(`[seed] ${admin.label} existing force-approved: ${email}`);
+      } else {
+        console.log(`[seed] ${admin.label} already exists: ${email}`);
+      }
     }
 
     await db.commit();
 
-    console.log(`[seed] admin ${created ? 'created' : 'already exists'}`);
-
     if (process.env.SEED_SHOW_CREDENTIALS === 'true') {
-      console.log('\n================ ADMIN LOGIN ================');
-      console.log('  Email    :', process.env.SEED_ADMIN_EMAIL);
-      console.log('  Password :', process.env.SEED_ADMIN_PASSWORD);
+      console.log('\n================ ADMIN LOGINS ================');
+      for (const admin of ADMINS) {
+        if (!admin.email || !admin.password) continue;
+        const email = normalizeCompanyEmail(admin.email);
+        if (!email) continue;
+        console.log(`  [${admin.label}]`);
+        console.log('    Email    :', email);
+        console.log('    Password :', admin.password);
+      }
       console.log('=============================================\n');
     }
 
