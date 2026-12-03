@@ -28,6 +28,7 @@ app.use('/api/guests', require('./routes/guests'));
 app.use('/api/services', require('./routes/services'));
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/email-settings', require('./routes/emailSettings'));
+app.use('/api/board', require('./routes/board')); // NEW: board of directors registration
 
 // ---------- HEALTH CHECK ----------
 app.get('/', (_, res) =>

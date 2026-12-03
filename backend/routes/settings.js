@@ -98,17 +98,37 @@ function isValidIpEntry(entry) {
 router.get('/public', async (req, res) => {
   try {
     const [rows] = await pool.query(
-      'SELECT company_name, login_cover_url FROM settings WHERE id = 1'
+      'SELECT company_name, login_cover_url, visitor_mode FROM settings WHERE id = 1'
     );
     if (!rows.length) {
       return res.json({
         company_name: 'ASK Agrobusiness Limited',
         login_cover_url: null,
+        visitor_mode: 'guest',
       });
     }
-    res.json(rows[0]);
+    // NEW: default visitor_mode to 'guest' if column is null (defensive)
+    res.json({
+      ...rows[0],
+      visitor_mode: rows[0].visitor_mode === 'board' ? 'board' : 'guest',
+    });
   } catch (err) {
     res.status(500).json({ message: err.message });
+  }
+});
+
+// NEW: public visitor mode endpoint used by the public Visitor page
+router.get('/public/visitor-mode', async (req, res) => {
+  try {
+    const [[row]] = await pool.query(
+      'SELECT visitor_mode FROM settings WHERE id = 1'
+    );
+    res.json({
+      visitor_mode: row?.visitor_mode === 'board' ? 'board' : 'guest',
+    });
+  } catch (err) {
+    console.error('[settings] public visitor-mode:', err.message);
+    res.json({ visitor_mode: 'guest' });
   }
 });
 
@@ -147,7 +167,6 @@ router.get('/check-ip', verifyToken, async (req, res) => {
     const enforceNet = !!Number(settings.enforce_network);
     const clientIp = getClientIp(req);
 
-    // If network enforcement is OFF, the IP check always passes.
     if (!enforceNet) {
       return res.json({
         enforce: false,
@@ -213,7 +232,10 @@ router.get('/', verifyToken, async (req, res) => {
   try {
     const [rows] = await pool.query('SELECT * FROM settings WHERE id = 1');
     if (!rows.length) return res.status(404).json({ message: 'Settings not found' });
-    res.json(rows[0]);
+    res.json({
+      ...rows[0],
+      visitor_mode: rows[0].visitor_mode === 'board' ? 'board' : 'guest',
+    });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -232,6 +254,7 @@ router.put('/', verifyToken, isAdmin, async (req, res) => {
     enforce_location,
     enforce_network,
     allowed_ips,
+    visitor_mode, // NEW
   } = req.body;
 
   // --- required core fields ---
@@ -251,6 +274,10 @@ router.put('/', verifyToken, isAdmin, async (req, res) => {
   if (work_start >= work_end) {
     return res.status(400).json({ message: 'Work start must be before work end' });
   }
+
+  // NEW: validate visitor_mode
+  const mode = visitor_mode === 'board' ? 'board' : 'guest';
+
   // --- normalize IPs ---
   const rawEntries = String(allowed_ips || '')
     .split(',')
@@ -317,7 +344,8 @@ router.put('/', verifyToken, isAdmin, async (req, res) => {
        SET work_start = ?, work_end = ?,
            late_threshold_minutes = ?, company_name = ?,
            office_lat = ?, office_lng = ?, geofence_radius_m = ?,
-           enforce_location = ?, enforce_network = ?, allowed_ips = ?
+           enforce_location = ?, enforce_network = ?, allowed_ips = ?,
+           visitor_mode = ?
        WHERE id = 1`,
       [
         work_start,
@@ -330,10 +358,14 @@ router.put('/', verifyToken, isAdmin, async (req, res) => {
         enforceLoc,
         enforceNet,
         ipList.length ? ipList.join(', ') : null,
+        mode, // NEW
       ]
     );
     const [rows] = await pool.query('SELECT * FROM settings WHERE id = 1');
-    res.json(rows[0]);
+    res.json({
+      ...rows[0],
+      visitor_mode: rows[0].visitor_mode === 'board' ? 'board' : 'guest',
+    });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

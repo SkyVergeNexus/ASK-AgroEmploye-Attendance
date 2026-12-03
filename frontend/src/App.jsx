@@ -24,6 +24,8 @@ import Notifications from './pages/Notifications';
 import NeedsReview from './pages/NeedsReview';
 import NotificationBell from './components/NotificationBell';
 import AttendancePresenceTracker from './components/AttendancePresenceTracker';
+import Visitor from './pages/Visitor'; // NEW: auto Guest/Board public page
+import BoardMembers from './pages/BoardMembers'; // NEW: admin board member list
 
 function AppLayout() {
   const { user } = useAuth();
@@ -76,7 +78,10 @@ function Shell() {
       {/* Public routes */}
       <Route path="/login" element={user ? <Navigate to={home} /> : <Login />} />
       <Route path="/register" element={user ? <Navigate to={home} /> : <Register />} />
-      <Route path="/guest" element={<GuestRegister />} />
+
+      {/* Public visitor page — auto-switches Guest vs Board based on admin settings */}
+      <Route path="/visitor" element={<Visitor />} />
+      <Route path="/guest" element={<Visitor />} /> {/* keep old URL working */}
 
       {/* Authenticated routes */}
       <Route element={user ? <AppLayout /> : <Navigate to="/login" replace />}>
@@ -92,6 +97,7 @@ function Shell() {
         <Route path="/employees" element={<AdminRoute><Employees /></AdminRoute>} />
         <Route path="/services" element={<AdminRoute><Services /></AdminRoute>} />
         <Route path="/guests" element={<AdminRoute><Guests /></AdminRoute>} />
+        <Route path="/board" element={<AdminRoute><BoardMembers /></AdminRoute>} /> {/* NEW */}
         <Route path="/departments" element={<AdminRoute><Departments /></AdminRoute>} />
         <Route path="/reports" element={<AdminRoute><Reports /></AdminRoute>} />
         <Route path="/settings" element={<AdminRoute><Settings /></AdminRoute>} />

@@ -1,13 +1,15 @@
 import { useEffect, useState, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Card, Form, TimePicker, InputNumber, Input, Button, Typography,
-  Space, Alert, Skeleton, Switch, Tag, Spin, Upload, Collapse,
+  Space, Alert, Skeleton, Switch, Tag, Spin, Upload, Collapse, Radio,
 } from 'antd';
 import {
   SaveOutlined, ReloadOutlined, EnvironmentOutlined, AimOutlined,
   WifiOutlined, PlusOutlined, UploadOutlined, PictureOutlined, DeleteOutlined,
   CheckCircleFilled, CloseCircleFilled, SettingOutlined, ClockCircleOutlined,
-  BankOutlined, InfoCircleOutlined,
+  BankOutlined, InfoCircleOutlined, TeamOutlined, CrownOutlined, UserOutlined,
+  EyeOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../api/axios';
@@ -147,6 +149,9 @@ export default function Settings() {
   const [coverUrl, setCoverUrl] = useState(null);
   const [uploadingCover, setUploadingCover] = useState(false);
 
+  // NEW: visitor mode state
+  const [visitorMode, setVisitorMode] = useState('guest');
+
   const load = async () => {
     setLoading(true);
     try {
@@ -155,10 +160,12 @@ export default function Settings() {
       const enforcedNet = data.enforce_network == null ? true : !!Number(data.enforce_network);
       const start = dayjs(data.work_start, 'HH:mm:ss');
       const end = dayjs(data.work_end, 'HH:mm:ss');
+      const mode = data.visitor_mode === 'board' ? 'board' : 'guest';
       setEnforce(enforcedLoc);
       setEnforceNetwork(enforcedNet);
       setCoverUrl(data.login_cover_url || null);
       setAllowedIpsValue(data.allowed_ips || '');
+      setVisitorMode(mode);
       setHours({ start, end, late: data.late_threshold_minutes ?? 0 });
       form.setFieldsValue({
         company_name: data.company_name,
@@ -171,6 +178,7 @@ export default function Settings() {
         enforce_location: enforcedLoc,
         enforce_network: enforcedNet,
         allowed_ips: data.allowed_ips || '',
+        visitor_mode: mode,
       });
       setDirty(false);
     } catch (err) {
@@ -301,9 +309,11 @@ export default function Settings() {
         enforce_location: values.enforce_location ? 1 : 0,
         enforce_network: values.enforce_network ? 1 : 0,
         allowed_ips: values.allowed_ips || null,
+        visitor_mode: values.visitor_mode === 'board' ? 'board' : 'guest', // NEW
       });
       toast.success('Settings saved');
       setAllowedIpsValue(values.allowed_ips || '');
+      setVisitorMode(values.visitor_mode === 'board' ? 'board' : 'guest'); // NEW
       setDirty(false);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Save failed');
@@ -358,7 +368,7 @@ export default function Settings() {
         </span>
         <div>
           <Title level={3} style={{ margin: 0, color: BRAND }}>System settings</Title>
-          <Text type="secondary">Work hours, branding, location and network rules</Text>
+          <Text type="secondary">Work hours, branding, visitor mode, location and network rules</Text>
         </div>
       </div>
 
@@ -384,6 +394,12 @@ export default function Settings() {
               value={enforceNetwork ? 'Enforced' : 'Off'}
               on={enforceNetwork}
             />
+            <Stat
+              icon={<TeamOutlined />}
+              label="Visitor form"
+              value={visitorMode === 'board' ? 'Board' : 'Guest'}
+              on={visitorMode === 'board'}
+            />
           </div>
 
           <Collapse
@@ -402,6 +418,7 @@ export default function Settings() {
               if ('enforce_location' in changed) setEnforce(!!changed.enforce_location);
               if ('enforce_network' in changed) setEnforceNetwork(!!changed.enforce_network);
               if ('allowed_ips' in changed) setAllowedIpsValue(changed.allowed_ips || '');
+              if ('visitor_mode' in changed) setVisitorMode(changed.visitor_mode === 'board' ? 'board' : 'guest');
               if ('work_start' in changed || 'work_end' in changed || 'late_threshold_minutes' in changed) {
                 setHours({
                   start: all.work_start,
@@ -515,6 +532,125 @@ export default function Settings() {
                 Best results: 1600x900 JPG or PNG, under 5 MB. Cover changes apply immediately and do not
                 need Save changes.
               </Text>
+            </Section>
+
+            {/* ===== NEW: VISITOR MODE ===== */}
+            <Section
+              icon={<TeamOutlined />}
+              title="Visitor registration mode"
+              description="Choose which form the public sign-in page shows. Switching applies instantly after you save."
+            >
+              <Form.Item name="visitor_mode" noStyle>
+                <Radio.Group style={{ width: '100%' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                    {[
+                      {
+                        value: 'guest',
+                        title: 'Guest registration',
+                        desc: 'Visitors choose a service and describe their purpose.',
+                        icon: <UserOutlined />,
+                        accent: '#0ea5e9',
+                        chip: 'Full form',
+                      },
+                      {
+                        value: 'board',
+                        title: 'Board of Directors',
+                        desc: 'Board members sign in with name, phone and email only.',
+                        icon: <CrownOutlined />,
+                        accent: BRAND,
+                        chip: 'Board meeting',
+                      },
+                    ].map((opt) => {
+                      const active = visitorMode === opt.value;
+                      return (
+                        <Radio.Button
+                          key={opt.value}
+                          value={opt.value}
+                          style={{
+                            height: 'auto',
+                            padding: 0,
+                            border: 'none',
+                            background: 'transparent',
+                            boxShadow: 'none',
+                          }}
+                        >
+                          <div
+                            style={{
+                              padding: 16,
+                              borderRadius: 12,
+                              border: `2px solid ${active ? opt.accent : BORDER}`,
+                              background: active ? `${opt.accent}0d` : '#fff',
+                              transition: 'all .15s ease',
+                              cursor: 'pointer',
+                              height: '100%',
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+                              <span
+                                style={{
+                                  width: 32, height: 32, borderRadius: 8,
+                                  background: active ? opt.accent : '#f3f4f6',
+                                  color: active ? '#fff' : '#6b7280',
+                                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                }}
+                              >
+                                {opt.icon}
+                              </span>
+                              <Text strong style={{ fontSize: 15 }}>{opt.title}</Text>
+                              <Tag color={active ? 'green' : 'default'} style={{ marginLeft: 'auto' }}>
+                                {opt.chip}
+                              </Tag>
+                            </div>
+                            <Text type="secondary" style={{ fontSize: 13, lineHeight: 1.5 }}>
+                              {opt.desc}
+                            </Text>
+                            {active && (
+                              <div style={{ marginTop: 10 }}>
+                                <Text style={{ color: opt.accent, fontSize: 12, fontWeight: 600 }}>
+                                  <CheckCircleFilled /> Currently active
+                                </Text>
+                              </div>
+                            )}
+                          </div>
+                        </Radio.Button>
+                      );
+                    })}
+                  </div>
+                </Radio.Group>
+              </Form.Item>
+
+              <div
+                style={{
+                  marginTop: 16, padding: 14, borderRadius: 10,
+                  background: visitorMode === 'board' ? BRAND_SOFT : '#eff6ff',
+                  border: `1px solid ${visitorMode === 'board' ? '#a7f3d0' : '#bfdbfe'}`,
+                  display: 'flex', gap: 10, alignItems: 'flex-start',
+                }}
+              >
+                <InfoCircleOutlined
+                  style={{ color: visitorMode === 'board' ? BRAND : '#1d4ed8', marginTop: 2 }}
+                />
+                <div>
+                  <Text strong style={{ fontSize: 13 }}>
+                    {visitorMode === 'board'
+                      ? 'The public page will show the Board of Directors form.'
+                      : 'The public page will show the full guest registration form.'}
+                  </Text>
+                  <div>
+                    <Text type="secondary" style={{ fontSize: 12 }}>
+                      {visitorMode === 'board'
+                        ? 'Board members enter only their full name, phone number, email and (optionally) gender.'
+                        : 'Guests select a service and describe the purpose of their visit.'}
+                    </Text>
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ marginTop: 14 }}>
+                <Link to="/visitor" target="_blank" rel="noreferrer">
+                  <Button icon={<EyeOutlined />}>Preview public page</Button>
+                </Link>
+              </div>
             </Section>
 
             {/* ===== GEOFENCE ===== */}
