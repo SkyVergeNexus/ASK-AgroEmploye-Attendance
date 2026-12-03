@@ -1,12 +1,11 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
 import {
-  Button, Card, Form, Input, Select, Space, Typography, message, Tag,
+  Button, Card, Form, Input, Select, Space, Typography, message,
 } from 'antd';
 import {
   ArrowLeftOutlined, CheckCircleOutlined, PhoneOutlined, UserOutlined,
-  MailOutlined, CrownOutlined, SafetyCertificateOutlined, StarFilled,
-  TeamOutlined, TrophyOutlined, IdcardOutlined,
+  MailOutlined, CrownOutlined, SafetyCertificateOutlined, LogoutOutlined,
 } from '@ant-design/icons';
 import api from '../api/axios';
 
@@ -14,20 +13,26 @@ const { Title, Text, Paragraph } = Typography;
 
 const BRAND = '#064e3b';
 const GOLD = '#b45309';
-const GOLD_SOFT = '#fef3c7';
+
+const COMPANY = 'Angel Commodities';
+const AUTO_EXIT_SECONDS = 8;
 
 export default function BoardRegister() {
+  const navigate = useNavigate();
   const [form] = Form.useForm();
   const [submitting, setSubmitting] = useState(false);
-  const [registered, setRegistered] = useState(null);
+  const [registered, setRegistered] = useState(null); // { board_member_id, already_registered }
+  const [registeredName, setRegisteredName] = useState('');
+  const [countdown, setCountdown] = useState(AUTO_EXIT_SECONDS);
+  const [exiting, setExiting] = useState(false);
 
   const submit = async (values) => {
-    if (submitting) return; // guard against double-fire
+    if (submitting) return;
     setSubmitting(true);
     try {
       const { data } = await api.post('/board/register', values);
       setRegistered(data);
-      // Friendlier message when this is a repeat check-in
+      setRegisteredName((values.full_name || '').trim().split(' ')[0] || '');
       if (data?.already_registered) {
         message.success('You have already signed in — welcome back!');
       } else {
@@ -40,313 +45,311 @@ export default function BoardRegister() {
     }
   };
 
+  // Auto exit countdown after a successful sign-in
+  useEffect(() => {
+    if (!registered || exiting) return;
+    if (countdown <= 0) {
+      handleExit();
+      return;
+    }
+    const t = setTimeout(() => setCountdown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [registered, countdown, exiting]);
+
+  const handleExit = () => {
+    if (exiting) return;
+    setExiting(true);
+    // Clear anything the board member may have left on this tab
+    try { sessionStorage.clear(); } catch { /* ignore */ }
+    try { localStorage.removeItem('board_pass'); } catch { /* ignore */ }
+    // Navigate to login (public page) — the app shell will not try to keep
+    // them signed in because there is no auth session here.
+    navigate('/login', { replace: true });
+    // Best-effort: if the tab was opened via window.open, try to close it.
+    // Browsers block this if the tab wasn't script-opened, so it's a no-op
+    // in most cases — the redirect above already does the job.
+    setTimeout(() => {
+      try { window.close(); } catch { /* ignore */ }
+    }, 150);
+  };
+
   return (
     <div
       style={{
         minHeight: '100vh',
         background:
-          'radial-gradient(1200px 600px at 0% 0%, #065f46 0%, #022c22 55%, #000 100%)',
-        padding: '48px 16px 64px',
+          'radial-gradient(1200px 600px at 50% -10%, #065f46 0%, #022c22 55%, #000 100%)',
+        padding: '56px 16px 72px',
         position: 'relative',
         overflow: 'hidden',
+        display: 'flex',
+        alignItems: 'flex-start',
+        justifyContent: 'center',
       }}
     >
       {/* decorative glows */}
-      <div style={{ position: 'absolute', top: -120, right: -120, width: 380, height: 380, borderRadius: '50%', background: 'radial-gradient(circle, rgba(245,158,11,0.35), transparent 70%)', pointerEvents: 'none' }} />
-      <div style={{ position: 'absolute', bottom: -140, left: -100, width: 420, height: 420, borderRadius: '50%', background: 'radial-gradient(circle, rgba(16,185,129,0.30), transparent 70%)', pointerEvents: 'none' }} />
+      <div
+        style={{
+          position: 'absolute', top: -120, right: -120, width: 380, height: 380,
+          borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(245,158,11,0.30), transparent 70%)',
+          pointerEvents: 'none',
+        }}
+      />
+      <div
+        style={{
+          position: 'absolute', bottom: -140, left: -100, width: 420, height: 420,
+          borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(16,185,129,0.25), transparent 70%)',
+          pointerEvents: 'none',
+        }}
+      />
 
-      <div style={{ maxWidth: 1080, margin: '0 auto', position: 'relative' }}>
+      <div style={{ width: '100%', maxWidth: 560, position: 'relative' }}>
         {/* Header */}
-        <div style={{ textAlign: 'center', marginBottom: 32 }}>
-          <Space size={8} style={{ marginBottom: 12 }}>
-            <CrownOutlined style={{ color: '#fbbf24', fontSize: 22 }} />
-            <Text style={{ color: '#fbbf24', letterSpacing: 3, fontWeight: 700, fontSize: 12 }}>
-              ASK AGROBUSINESS · BOARD OF DIRECTORS
+        <div style={{ textAlign: 'center', marginBottom: 28 }}>
+          <Space size={8} style={{ marginBottom: 14 }}>
+            <CrownOutlined style={{ color: '#fbbf24', fontSize: 18 }} />
+            <Text
+              style={{
+                color: '#fbbf24', letterSpacing: 3.5, fontWeight: 700, fontSize: 11,
+              }}
+            >
+              {COMPANY.toUpperCase()} · BOARD OF DIRECTORS
             </Text>
-            <CrownOutlined style={{ color: '#fbbf24', fontSize: 22 }} />
+            <CrownOutlined style={{ color: '#fbbf24', fontSize: 18 }} />
           </Space>
           <Title
             level={1}
             style={{
               color: '#fff',
               margin: 0,
-              fontSize: 42,
-              lineHeight: 1.1,
+              fontSize: 36,
+              lineHeight: 1.15,
               letterSpacing: -0.5,
               textShadow: '0 2px 20px rgba(0,0,0,0.4)',
             }}
           >
             Board Meeting Sign-In
           </Title>
-          <Paragraph style={{ color: '#a7f3d0', marginTop: 12, fontSize: 15 }}>
-            Please confirm your attendance. This is used only to prepare the meeting and welcome you.
+          <Paragraph style={{ color: '#a7f3d0', marginTop: 12, fontSize: 14, marginBottom: 0 }}>
+            Please confirm your attendance. This information is used solely to prepare for today&apos;s meeting.
           </Paragraph>
         </div>
 
-        <div
+        {/* Card */}
+        <Card
+          variant="borderless"
           style={{
-            display: 'grid',
-            gridTemplateColumns: 'minmax(0, 1.1fr) minmax(0, 1fr)',
-            gap: 24,
-            alignItems: 'stretch',
+            borderRadius: 18,
+            boxShadow: '0 30px 60px -20px rgba(0,0,0,0.6)',
+            background: 'rgba(255,255,255,0.98)',
+            backdropFilter: 'blur(10px)',
           }}
-          className="board-grid"
+          styles={{ body: { padding: '34px 32px 30px' } }}
         >
-          {/* LEFT: form card */}
-          <Card
-            variant="borderless"
-            style={{
-              borderRadius: 20,
-              boxShadow: '0 30px 60px -20px rgba(0,0,0,0.6)',
-              background: 'rgba(255,255,255,0.98)',
-              backdropFilter: 'blur(10px)',
-            }}
-            styles={{ body: { padding: '32px 32px 28px' } }}
-          >
-            {registered ? (
-              <div style={{ textAlign: 'center', padding: '24px 8px' }}>
-                <div
-                  style={{
-                    width: 84, height: 84, margin: '0 auto 20px',
-                    borderRadius: '50%',
-                    background: `linear-gradient(135deg, ${GOLD}, #f59e0b)`,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    boxShadow: `0 10px 30px -8px ${GOLD}`,
-                  }}
-                >
-                  <CheckCircleOutlined style={{ color: '#fff', fontSize: 42 }} />
-                </div>
-                <Title level={3} style={{ margin: 0, color: BRAND }}>
-                  {registered.already_registered ? 'Already signed in' : 'Welcome, Director'}
-                </Title>
-                <Paragraph type="secondary" style={{ marginTop: 8 }}>
-                  {registered.already_registered
-                    ? 'You have already signed in for today. We look forward to seeing you at the meeting.'
-                    : 'Your attendance has been recorded. We are honoured to have you with us today.'}
-                </Paragraph>
-                <div
-                  style={{
-                    marginTop: 16, display: 'inline-block',
-                    padding: '10px 16px', borderRadius: 10,
-                    background: GOLD_SOFT, border: `1px dashed ${GOLD}`,
-                  }}
-                >
-                  <Text style={{ color: GOLD, fontWeight: 700, letterSpacing: 1 }}>
-                    <IdcardOutlined /> PASS #{registered.board_member_id}
-                  </Text>
-                </div>
-                <div style={{ marginTop: 28 }}>
-                  <Link to="/login">
-                    <Button type="primary" size="large" icon={<ArrowLeftOutlined />} style={{ background: BRAND }}>
-                      Return to login
-                    </Button>
-                  </Link>
-                </div>
-              </div>
-            ) : (
-              <>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 22 }}>
-                  <div
-                    style={{
-                      width: 44, height: 44, borderRadius: 12,
-                      background: `linear-gradient(135deg, ${BRAND}, #047857)`,
-                      color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: 20,
-                    }}
-                  >
-                    <CrownOutlined />
-                  </div>
-                  <div>
-                    <Title level={4} style={{ margin: 0, color: BRAND }}>Confirm your attendance</Title>
-                    <Text type="secondary" style={{ fontSize: 13 }}>
-                      Just the essentials — name, phone and email.
-                    </Text>
-                  </div>
-                </div>
-
-                <Form form={form} layout="vertical" requiredMark="optional" onFinish={submit}>
-                  <Form.Item
-                    label="Full name"
-                    name="full_name"
-                    rules={[
-                      { required: true, whitespace: true, message: 'Please enter your full name' },
-                      { max: 120, message: 'Name must be 120 characters or fewer' },
-                    ]}
-                  >
-                    <Input
-                      prefix={<UserOutlined style={{ color: BRAND }} />}
-                      placeholder="e.g. Dr. Jane Doe"
-                      size="large"
-                      autoComplete="name"
-                      disabled={submitting}
-                    />
-                  </Form.Item>
-
-                  <Form.Item
-                    label="Phone number"
-                    name="phone"
-                    rules={[
-                      { required: true, whitespace: true, message: 'Please enter your phone number' },
-                      { max: 30, message: 'Phone number must be 30 characters or fewer' },
-                    ]}
-                  >
-                    <Input
-                      prefix={<PhoneOutlined style={{ color: BRAND }} />}
-                      placeholder="+254 7xx xxx xxx"
-                      size="large"
-                      autoComplete="tel"
-                      disabled={submitting}
-                    />
-                  </Form.Item>
-
-                  <Form.Item
-                    label="Email address"
-                    name="email"
-                    rules={[
-                      { required: true, message: 'Please enter your email' },
-                      { type: 'email', message: 'Enter a valid email address' },
-                      { max: 160, message: 'Email must be 160 characters or fewer' },
-                    ]}
-                  >
-                    <Input
-                      prefix={<MailOutlined style={{ color: BRAND }} />}
-                      placeholder="director@company.com"
-                      size="large"
-                      autoComplete="email"
-                      disabled={submitting}
-                    />
-                  </Form.Item>
-
-                  <Form.Item label="Gender (optional)" name="gender">
-                    <Select
-                      allowClear
-                      size="large"
-                      placeholder="Select if you wish"
-                      disabled={submitting}
-                      options={[
-                        { value: 'female', label: 'Female' },
-                        { value: 'male', label: 'Male' },
-                        { value: 'other', label: 'Other' },
-                      ]}
-                    />
-                  </Form.Item>
-
-                  <Button
-                    type="primary"
-                    htmlType="submit"
-                    size="large"
-                    block
-                    loading={submitting}
-                    disabled={submitting}
-                    style={{
-                      marginTop: 6,
-                      height: 50,
-                      fontWeight: 700,
-                      letterSpacing: 0.5,
-                      background: `linear-gradient(135deg, ${BRAND}, #047857)`,
-                      border: 'none',
-                      boxShadow: `0 10px 24px -10px ${BRAND}`,
-                    }}
-                  >
-                    {submitting ? 'Signing in…' : 'Sign in to the board meeting'}
-                  </Button>
-
-                  <div style={{ textAlign: 'center', marginTop: 14 }}>
-                    <Text type="secondary" style={{ fontSize: 12 }}>
-                      <SafetyCertificateOutlined /> Your details are used only for this meeting.
-                    </Text>
-                  </div>
-                </Form>
-              </>
-            )}
-          </Card>
-
-          {/* RIGHT: prestige panel */}
-          <div
-            style={{
-              borderRadius: 20,
-              padding: 28,
-              color: '#ecfdf5',
-              background:
-                'linear-gradient(160deg, rgba(6,95,70,0.85) 0%, rgba(2,44,34,0.95) 60%, rgba(0,0,0,0.9) 100%)',
-              border: '1px solid rgba(251,191,36,0.35)',
-              boxShadow: 'inset 0 0 60px rgba(251,191,36,0.08)',
-              display: 'flex', flexDirection: 'column', gap: 22,
-            }}
-          >
-            <div>
-              <Tag
+          {registered ? (
+            /* ============ SUCCESS ============ */
+            <div style={{ textAlign: 'center', padding: '10px 4px' }}>
+              <div
                 style={{
-                  background: 'transparent',
-                  border: '1px solid #fbbf24',
-                  color: '#fbbf24',
-                  fontWeight: 600,
-                  letterSpacing: 1.5,
-                  padding: '4px 10px',
+                  width: 76, height: 76, margin: '0 auto 22px',
+                  borderRadius: '50%',
+                  background: `linear-gradient(135deg, ${GOLD}, #f59e0b)`,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  boxShadow: `0 10px 30px -8px ${GOLD}`,
                 }}
               >
-                <StarFilled /> BOARD SESSION
-              </Tag>
-              <Title level={3} style={{ color: '#fff', margin: '14px 0 6px' }}>
-                Governance. Vision. Growth.
+                <CheckCircleOutlined style={{ color: '#fff', fontSize: 38 }} />
+              </div>
+
+              <Title level={3} style={{ margin: 0, color: BRAND, fontWeight: 700 }}>
+                Welcome{registeredName ? `, ${registeredName}` : ''}
               </Title>
-              <Text style={{ color: '#a7f3d0', fontSize: 14, lineHeight: 1.6 }}>
-                A meeting of minds shaping the future of agribusiness in the region.
-              </Text>
+              <Paragraph style={{ marginTop: 10, color: '#475569', fontSize: 14.5, lineHeight: 1.65 }}>
+                {registered.already_registered
+                  ? `We are glad to have you back at this board meeting. Your earlier sign-in has been noted.`
+                  : `Thank you for joining us at this board meeting. We are honoured to have you with us today.`}
+              </Paragraph>
+
+              <div
+                style={{
+                  marginTop: 24,
+                  display: 'inline-block',
+                  padding: '10px 16px',
+                  borderRadius: 10,
+                  background: '#ecfdf5',
+                  border: '1px solid #a7f3d0',
+                }}
+              >
+                <Text style={{ color: BRAND, fontSize: 12.5, fontWeight: 600 }}>
+                  <SafetyCertificateOutlined style={{ marginRight: 6 }} />
+                  Your attendance has been recorded.
+                </Text>
+              </div>
+
+              <div style={{ marginTop: 26 }}>
+                <Button
+                  type="primary"
+                  size="large"
+                  icon={<LogoutOutlined />}
+                  onClick={handleExit}
+                  loading={exiting}
+                  style={{
+                    background: BRAND,
+                    border: 'none',
+                    height: 48,
+                    minWidth: 220,
+                    fontWeight: 600,
+                  }}
+                >
+                  Close and exit
+                </Button>
+              </div>
+
+              <div style={{ marginTop: 14 }}>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  {exiting
+                    ? 'Signing you out…'
+                    : `You will be automatically signed out in ${countdown} second${countdown === 1 ? '' : 's'}.`}
+                </Text>
+              </div>
             </div>
-
-            <div style={{ height: 1, background: 'rgba(251,191,36,0.25)' }} />
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              {[
-                { icon: <TeamOutlined />, title: 'Executive attendance', text: 'Your presence is logged for the meeting record.' },
-                { icon: <TrophyOutlined />, title: 'Priority welcome', text: 'Fast-track sign-in for board members.' },
-                { icon: <SafetyCertificateOutlined />, title: 'Confidential', text: 'Details stay within the organisation.' },
-              ].map((item) => (
-                <div key={item.title} style={{ display: 'flex', gap: 12 }}>
-                  <div
-                    style={{
-                      width: 36, height: 36, borderRadius: 10, flexShrink: 0,
-                      background: 'rgba(251,191,36,0.15)',
-                      border: '1px solid rgba(251,191,36,0.35)',
-                      color: '#fbbf24',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    }}
-                  >
-                    {item.icon}
-                  </div>
-                  <div>
-                    <Text strong style={{ color: '#fff', display: 'block', fontSize: 14 }}>{item.title}</Text>
-                    <Text style={{ color: '#a7f3d0', fontSize: 12.5 }}>{item.text}</Text>
-                  </div>
+          ) : (
+            /* ============ FORM ============ */
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 22 }}>
+                <div
+                  style={{
+                    width: 44, height: 44, borderRadius: 12,
+                    background: `linear-gradient(135deg, ${BRAND}, #047857)`,
+                    color: '#fff',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    fontSize: 20,
+                  }}
+                >
+                  <CrownOutlined />
                 </div>
-              ))}
-            </div>
+                <div>
+                  <Title level={4} style={{ margin: 0, color: BRAND }}>
+                    Confirm your attendance
+                  </Title>
+                  <Text type="secondary" style={{ fontSize: 13 }}>
+                    Name, phone, and email — that&apos;s all we need.
+                  </Text>
+                </div>
+              </div>
 
-            <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-              {[0, 1, 2].map((i) => (
-                <div key={i} style={{ height: 3, flex: 1, borderRadius: 2, background: i === 0 ? '#fbbf24' : 'rgba(251,191,36,0.25)' }} />
-              ))}
-            </div>
+              <Form form={form} layout="vertical" requiredMark="optional" onFinish={submit}>
+                <Form.Item
+                  label="Full name"
+                  name="full_name"
+                  rules={[
+                    { required: true, whitespace: true, message: 'Please enter your full name' },
+                    { max: 120, message: 'Name must be 120 characters or fewer' },
+                  ]}
+                >
+                  <Input
+                    prefix={<UserOutlined style={{ color: BRAND }} />}
+                    placeholder="e.g. Kojo Mensah"
+                    size="large"
+                    autoComplete="name"
+                    disabled={submitting}
+                  />
+                </Form.Item>
+
+                <Form.Item
+                  label="Phone number"
+                  name="phone"
+                  rules={[
+                    { required: true, whitespace: true, message: 'Please enter your phone number' },
+                    { max: 30, message: 'Phone number must be 30 characters or fewer' },
+                  ]}
+                >
+                  <Input
+                    prefix={<PhoneOutlined style={{ color: BRAND }} />}
+                    placeholder="+233 5x xxx xxxx"
+                    size="large"
+                    autoComplete="tel"
+                    disabled={submitting}
+                  />
+                </Form.Item>
+
+                <Form.Item
+                  label="Email address"
+                  name="email"
+                  rules={[
+                    { required: true, message: 'Please enter your email' },
+                    { type: 'email', message: 'Enter a valid email address' },
+                    { max: 160, message: 'Email must be 160 characters or fewer' },
+                  ]}
+                >
+                  <Input
+                    prefix={<MailOutlined style={{ color: BRAND }} />}
+                    placeholder="director@company.com"
+                    size="large"
+                    autoComplete="email"
+                    disabled={submitting}
+                  />
+                </Form.Item>
+
+                <Form.Item label="Gender (optional)" name="gender">
+                  <Select
+                    allowClear
+                    size="large"
+                    placeholder="Select if you wish"
+                    disabled={submitting}
+                    options={[
+                      { value: 'female', label: 'Female' },
+                      { value: 'male', label: 'Male' },
+                      { value: 'other', label: 'Other' },
+                    ]}
+                  />
+                </Form.Item>
+
+                <Button
+                  type="primary"
+                  htmlType="submit"
+                  size="large"
+                  block
+                  loading={submitting}
+                  disabled={submitting}
+                  style={{
+                    marginTop: 6,
+                    height: 50,
+                    fontWeight: 700,
+                    letterSpacing: 0.5,
+                    background: `linear-gradient(135deg, ${BRAND}, #047857)`,
+                    border: 'none',
+                    boxShadow: `0 10px 24px -10px ${BRAND}`,
+                  }}
+                >
+                  {submitting ? 'Signing in…' : 'Sign in to the board meeting'}
+                </Button>
+
+                <div style={{ textAlign: 'center', marginTop: 14 }}>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    <SafetyCertificateOutlined /> Your details are used only for this meeting.
+                  </Text>
+                </div>
+              </Form>
+            </>
+          )}
+        </Card>
+
+        {/* Only show the return link on the FORM screen; on success the exit button handles navigation */}
+        {!registered && (
+          <div style={{ marginTop: 24, textAlign: 'center' }}>
+            <Link to="/login" style={{ color: '#a7f3d0', fontSize: 13 }}>
+              <Space>
+                <ArrowLeftOutlined />
+                Return to login
+              </Space>
+            </Link>
           </div>
-        </div>
-
-        <div style={{ marginTop: 26, textAlign: 'center' }}>
-          <Link to="/login" style={{ color: '#a7f3d0' }}>
-            <Space>
-              <ArrowLeftOutlined />
-              Return to employee login
-            </Space>
-          </Link>
-        </div>
+        )}
       </div>
-
-      {/* responsive tweak */}
-      <style>{`
-        @media (max-width: 820px) {
-          .board-grid { grid-template-columns: 1fr !important; }
-        }
-      `}</style>
     </div>
   );
 }
