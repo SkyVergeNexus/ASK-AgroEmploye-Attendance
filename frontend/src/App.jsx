@@ -24,8 +24,7 @@ import Notifications from './pages/Notifications';
 import NeedsReview from './pages/NeedsReview';
 import NotificationBell from './components/NotificationBell';
 import AttendancePresenceTracker from './components/AttendancePresenceTracker';
-import Visitor from './pages/Visitor'; // NEW: auto Guest/Board public page
-import BoardMembers from './pages/BoardMembers'; // NEW: admin board member list
+import Visitor from './pages/Visitor'; // auto Guest/Board public page
 
 function AppLayout() {
   const { user } = useAuth();
@@ -97,7 +96,6 @@ function Shell() {
         <Route path="/employees" element={<AdminRoute><Employees /></AdminRoute>} />
         <Route path="/services" element={<AdminRoute><Services /></AdminRoute>} />
         <Route path="/guests" element={<AdminRoute><Guests /></AdminRoute>} />
-        <Route path="/board" element={<AdminRoute><BoardMembers /></AdminRoute>} /> {/* NEW */}
         <Route path="/departments" element={<AdminRoute><Departments /></AdminRoute>} />
         <Route path="/reports" element={<AdminRoute><Reports /></AdminRoute>} />
         <Route path="/settings" element={<AdminRoute><Settings /></AdminRoute>} />
